@@ -1,0 +1,94 @@
+// Schéma de la base de données du site de mise en relation client / prestataire
+// Documentation : https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// Rôle d'un utilisateur : soit il cherche un service (client),
+// soit il en propose un (prestataire : artisan, coach, etc.)
+enum Role {
+  CLIENT
+  PRESTATAIRE
+}
+
+// Statut d'une demande de mise en relation
+enum BookingStatus {
+  EN_ATTENTE
+  ACCEPTEE
+  REFUSEE
+  TERMINEE
+  ANNULEE
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      Role     @default(CLIENT)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Services proposés (uniquement pertinent si role = PRESTATAIRE)
+  services Service[]
+
+  // Demandes envoyées en tant que client, et reçues en tant que prestataire
+  bookingsAsClient   Booking[] @relation("ClientBookings")
+  bookingsAsProvider Booking[] @relation("ProviderBookings")
+
+  // Avis laissés par cet utilisateur
+  reviews Review[]
+}
+
+model Service {
+  id          String   @id @default(cuid())
+  metier      String // ex : "Plombier", "Coach sportif"
+  description String
+  tarif       Float // prix en euros
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  providerId String
+  provider   User   @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  bookings Booking[]
+}
+
+model Booking {
+  id        String        @id @default(cuid())
+  status    BookingStatus @default(EN_ATTENTE)
+  message   String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  clientId String
+  client   User   @relation("ClientBookings", fields: [clientId], references: [id], onDelete: Cascade)
+
+  providerId String
+  provider   User   @relation("ProviderBookings", fields: [providerId], references: [id], onDelete: Cascade)
+
+  serviceId String
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  // Un avis ne peut être laissé qu'une fois la prestation terminée
+  review Review?
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  rating    Int // note de 1 à 5
+  comment   String?
+  createdAt DateTime @default(now())
+
+  bookingId String  @unique
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+}
